@@ -30,7 +30,13 @@ export class LoansController {
   ) {}
 
   @Get("available-assets")
-  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.GURU, UserRole.EKSTERNAL)
+  @Roles(
+    UserRole.ADMIN,
+    UserRole.SARPRAS,
+    UserRole.KEPSEK,
+    UserRole.GURU,
+    UserRole.EKSTERNAL,
+  )
   @ApiOperation({
     summary: "Daftar aset tersedia (proyeksi non-finansial) untuk pilihan form peminjaman",
   })
@@ -46,7 +52,13 @@ export class LoansController {
   }
 
   @Get("check-availability")
-  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.GURU, UserRole.EKSTERNAL)
+  @Roles(
+    UserRole.ADMIN,
+    UserRole.SARPRAS,
+    UserRole.KEPSEK,
+    UserRole.GURU,
+    UserRole.EKSTERNAL,
+  )
   @ApiOperation({ summary: "Pemeriksaan ketersediaan aset & deteksi bentrok jadwal peminjaman" })
   @ApiQuery({ name: "assetItemIds", type: [String], description: "ID fisik AssetItem" })
   @ApiQuery({ name: "startDate", example: "2026-11-15" })

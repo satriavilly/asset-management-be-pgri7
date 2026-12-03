@@ -13,6 +13,7 @@ import { AssetsService } from "./assets.service";
 import { UpdateValuationDto } from "./dto/update-valuation.dto";
 import { Roles } from "@/common/decorators/roles.decorator";
 import { Public } from "@/common/decorators/public.decorator";
+import { CurrentUser } from "@/common/decorators/current-user.decorator";
 import { AssetCondition, AssetStatus, UserRole } from "@prisma/client";
 import { JwtAuthGuard } from "@/common/guards/jwt-auth.guard";
 import { RolesGuard } from "@/common/guards/roles.guard";
@@ -55,7 +56,13 @@ export class AssetsController {
   }
 
   @Get("loanable")
-  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.GURU, UserRole.EKSTERNAL)
+  @Roles(
+    UserRole.ADMIN,
+    UserRole.SARPRAS,
+    UserRole.KEPSEK,
+    UserRole.GURU,
+    UserRole.EKSTERNAL,
+  )
   @ApiOperation({
     summary: "Daftar aset tersedia (proyeksi non-finansial) untuk dropdown pengajuan peminjaman (termasuk EKSTERNAL)",
   })
@@ -72,9 +79,14 @@ export class AssetsController {
 
   @Public()
   @Get("code/:inventoryCode")
-  @ApiOperation({ summary: "Pencarian publik non-finansial aset via Kode Inventaris (Hasil Scan QR Kamera)" })
-  lookupByCode(@Param("inventoryCode") inventoryCode: string) {
-    return this.assetsService.lookupByCode(inventoryCode);
+  @ApiOperation({
+    summary: "Pencarian aset via Kode Inventaris (Staf login mendapat data lengkap; akses publik/Eksternal disanitasi non-finansial)",
+  })
+  lookupByCode(
+    @Param("inventoryCode") inventoryCode: string,
+    @CurrentUser("role") requesterRole?: UserRole,
+  ) {
+    return this.assetsService.lookupByCode(inventoryCode, requesterRole);
   }
 
   @Get(":id")

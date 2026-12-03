@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import { AssetCondition, AssetStatus } from "@prisma/client";
+import { AssetCondition, AssetStatus, UserRole } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssetsService } from "./assets.service";
 import {
@@ -14,6 +14,7 @@ function createMockPrisma() {
     assetItem: {
       count: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
     },
@@ -168,8 +169,8 @@ describe("AssetsService Security, Valuation, & Loanable Projection (BUG-004, BUG
     expect(asset.usefulLifeEndDate).toBe("2030-01-15");
   });
 
-  it("omits financial fields from public lookupByCode", async () => {
-    prisma.assetItem.findUnique.mockResolvedValue({
+  it("omits financial fields from public/EKSTERNAL lookupByCode while returning full details for internal staff", async () => {
+    prisma.assetItem.findFirst.mockResolvedValue({
       id: ASSET_ID,
       inventoryCode: "C.02.001.PGRI7.2026",
       item: { subCategory: { usefulLifeYears: 4 } },
@@ -177,8 +178,18 @@ describe("AssetsService Security, Valuation, & Loanable Projection (BUG-004, BUG
     });
 
     await service.lookupByCode("C.02.001.PGRI7.2026");
-    const selectArg = prisma.assetItem.findUnique.mock.calls[0][0].select;
-    expect(selectArg.acquisitionPrice).toBeUndefined();
-    expect(selectArg.currentValue).toBeUndefined();
+    const publicArg = prisma.assetItem.findFirst.mock.calls[0][0];
+    expect(publicArg.select.acquisitionPrice).toBeUndefined();
+    expect(publicArg.select.currentValue).toBeUndefined();
+
+    await service.lookupByCode("C.02.001.PGRI7.2026", UserRole.EKSTERNAL);
+    const externalArg = prisma.assetItem.findFirst.mock.calls[1][0];
+    expect(externalArg.select.acquisitionPrice).toBeUndefined();
+
+    await service.lookupByCode("c.02.001.pgri7.2026", UserRole.SARPRAS);
+    const staffArg = prisma.assetItem.findFirst.mock.calls[2][0];
+    expect(staffArg.include.procurement).toEqual({
+      include: { fundingSource: true },
+    });
   });
 });

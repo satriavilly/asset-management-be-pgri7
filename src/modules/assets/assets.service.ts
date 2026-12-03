@@ -5,8 +5,15 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "@/prisma/prisma.service";
 import { UpdateValuationDto } from "./dto/update-valuation.dto";
-import { AssetCondition, AssetStatus } from "@prisma/client";
+import { AssetCondition, AssetStatus, UserRole } from "@prisma/client";
 import { withAssetLifespan } from "@/common/utils/asset-lifespan.util";
+
+const INTERNAL_ROLES: UserRole[] = [
+  UserRole.ADMIN,
+  UserRole.SARPRAS,
+  UserRole.KEPSEK,
+  UserRole.GURU,
+];
 
 const SAFE_USER_SELECT = {
   id: true,
@@ -223,45 +230,68 @@ export class AssetsService {
   }
 
   /**
-   * Public QR lookup endpoint: intentionally omits sensitive financial fields
-   * (acquisitionPrice, currentValue, procurement totalAmount/BAST/fundingSource).
+   * QR code lookup endpoint:
+   * - Authenticated internal staff (ADMIN, SARPRAS, KEPSEK, GURU) receive full asset details
+   *   so the in-app Scan QR modal renders funding source & valuation cleanly.
+   * - Unauthenticated public scans and EKSTERNAL callers receive non-financial fields only.
    */
-  async lookupByCode(inventoryCode: string) {
-    const asset = await this.prisma.assetItem.findUnique({
-      where: { inventoryCode },
-      select: {
-        id: true,
-        inventoryCode: true,
-        serialNumber: true,
-        condition: true,
-        status: true,
-        qrCodeUrl: true,
-        photoUrl: true,
-        isDisposed: true,
-        createdAt: true,
-        updatedAt: true,
-        item: {
-          include: { subCategory: { include: { category: true } } },
-        },
-        currentRoom: {
+  async lookupByCode(inventoryCode: string, requesterRole?: UserRole) {
+    const cleanCode = inventoryCode.trim();
+    const isInternalStaff =
+      Boolean(requesterRole) && INTERNAL_ROLES.includes(requesterRole);
+
+    const asset = isInternalStaff
+      ? await this.prisma.assetItem.findFirst({
+          where: {
+            inventoryCode: { equals: cleanCode, mode: "insensitive" },
+          },
+          include: {
+            item: {
+              include: { subCategory: { include: { category: true } } },
+            },
+            currentRoom: true,
+            procurement: {
+              include: { fundingSource: true },
+            },
+          },
+        })
+      : await this.prisma.assetItem.findFirst({
+          where: {
+            inventoryCode: { equals: cleanCode, mode: "insensitive" },
+          },
           select: {
             id: true,
-            code: true,
-            name: true,
-            buildingName: true,
-            floor: true,
+            inventoryCode: true,
+            serialNumber: true,
+            condition: true,
+            status: true,
+            qrCodeUrl: true,
+            photoUrl: true,
+            isDisposed: true,
+            createdAt: true,
+            updatedAt: true,
+            item: {
+              include: { subCategory: { include: { category: true } } },
+            },
+            currentRoom: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                buildingName: true,
+                floor: true,
+              },
+            },
+            procurement: {
+              select: {
+                procurementDate: true,
+              },
+            },
           },
-        },
-        procurement: {
-          select: {
-            procurementDate: true,
-          },
-        },
-      },
-    });
+        });
 
     if (!asset) {
-      throw new NotFoundException(`Aset dengan kode ${inventoryCode} tidak ditemukan`);
+      throw new NotFoundException(`Aset dengan kode ${cleanCode} tidak ditemukan`);
     }
 
     return withAssetLifespan(asset);

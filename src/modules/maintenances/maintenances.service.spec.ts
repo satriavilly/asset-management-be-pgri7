@@ -68,6 +68,14 @@ describe("MaintenancesService & DTO Validations (BUG-010, BUG-011)", () => {
     const negativeComplete = plainToInstance(CompleteMaintenanceDto, { cost: -50000 });
     expect((await validate(negativeComplete)).some((e) => e.property === "cost")).toBe(true);
 
+    const nullComplete = plainToInstance(CompleteMaintenanceDto, { cost: null });
+    expect(await validate(nullComplete)).toHaveLength(0);
+    expect(nullComplete.cost).toBeUndefined();
+
+    const stringComplete = plainToInstance(CompleteMaintenanceDto, { cost: "250000" });
+    expect(await validate(stringComplete)).toHaveLength(0);
+    expect(stringComplete.cost).toBe(250000);
+
     const escalateWithoutType = plainToInstance(TriageMaintenanceDto, {
       escalateToDisposal: true,
     });

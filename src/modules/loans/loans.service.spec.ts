@@ -61,11 +61,23 @@ describe("Loans DTO Validation & Service Integrity (BUG-009, tx read-back, EKSTE
     expect(props).toContain("borrowerPhone");
     expect(props).toContain("purpose");
 
+    const dashesOnly = plainToInstance(CreateLoanDto, {
+      loanNo: "LOAN/2026/001B",
+      borrowerType: BorrowerType.EXTERNAL,
+      borrowerName: "Ketua RT 04",
+      borrowerPhone: "----------",
+      startDate: "2026-12-01",
+      expectedReturnDate: "2026-12-02",
+      purpose: "Rapat warga",
+      assetItemIds: [ASSET_ID],
+    });
+    expect((await validate(dashesOnly)).some((e) => e.property === "borrowerPhone")).toBe(true);
+
     const valid = plainToInstance(CreateLoanDto, {
       loanNo: "  LOAN/2026/002  ",
       borrowerType: BorrowerType.EXTERNAL,
       borrowerName: "  Ketua RT 04  ",
-      borrowerPhone: " +62 812-3456-789 ",
+      borrowerPhone: " +62 812-3456-7890 ",
       startDate: "2026-12-01",
       expectedReturnDate: "2026-12-02",
       purpose: "  Rapat warga  ",
@@ -73,7 +85,7 @@ describe("Loans DTO Validation & Service Integrity (BUG-009, tx read-back, EKSTE
     });
     expect(await validate(valid)).toHaveLength(0);
     expect(valid.borrowerName).toBe("Ketua RT 04");
-    expect(valid.borrowerPhone).toBe("+62 812-3456-789");
+    expect(valid.borrowerPhone).toBe("+62 812-3456-7890");
   });
 
   it("reads back created loan inside tx (never returns null) and enforces EXTERNAL scoping", async () => {

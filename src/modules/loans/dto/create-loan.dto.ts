@@ -17,7 +17,12 @@ import {
 } from "class-validator";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { AssetCondition, BorrowerType } from "@prisma/client";
-import { Trim, TrimOptional } from "@/common/decorators/trim.decorator";
+import {
+  PHONE_REGEX,
+  ToOptionalNumber,
+  Trim,
+  TrimOptional,
+} from "@/common/decorators/trim.decorator";
 
 export class CreateLoanDto {
   @ApiProperty({ example: "LOAN/2026/XI/001", description: "Nomor registrasi peminjaman" })
@@ -44,13 +49,13 @@ export class CreateLoanDto {
   @MaxLength(100, { message: "Nama peminjam maksimal 100 karakter" })
   borrowerName: string;
 
-  @ApiProperty({ example: "081234567890", description: "Nomor HP aktif peminjam (8-16 digit angka)" })
+  @ApiProperty({ example: "081234567890", description: "Nomor HP aktif peminjam (8-15 digit angka)" })
   @Trim()
   @IsString()
   @IsNotEmpty({ message: "Nomor HP peminjam tidak boleh kosong" })
   @MaxLength(25, { message: "Nomor HP peminjam maksimal 25 karakter" })
-  @Matches(/^[0-9+\-\s]{8,16}$/, {
-    message: "Format nomor HP peminjam tidak valid (gunakan 8-16 digit angka)",
+  @Matches(PHONE_REGEX, {
+    message: "Format nomor HP peminjam tidak valid (wajib mengandung 8-15 digit angka)",
   })
   borrowerPhone: string;
 
@@ -101,6 +106,7 @@ export class ReturnLoanItemConditionDto {
 
 export class ReturnLoanDto {
   @ApiPropertyOptional({ example: 250000, description: "Nominal sanksi / denda ganti rugi (Rp) jika aset rusak atau hilang" })
+  @ToOptionalNumber()
   @IsNumber()
   @Min(0, { message: "Nominal denda tidak boleh bernilai negatif" })
   @IsOptional()

@@ -123,9 +123,16 @@ describe("Controller RBAC Guards & Disposals URL Validation (BUG-004, BUG-006, B
     }
   });
 
-  it("allows EKSTERNAL on non-financial loanable asset catalog & loan workflow", () => {
-    expect(getRoles(AssetsController, "getLoanableAssets")).toContain(UserRole.EKSTERNAL);
-    expect(getRoles(LoansController, "getAvailableAssets")).toContain(UserRole.EKSTERNAL);
+  it("allows EKSTERNAL and KEPSEK on non-financial loanable asset catalog & loan read endpoints", () => {
+    expect(getRoles(AssetsController, "getLoanableAssets")).toEqual(
+      expect.arrayContaining([UserRole.EKSTERNAL, UserRole.KEPSEK]),
+    );
+    expect(getRoles(LoansController, "getAvailableAssets")).toEqual(
+      expect.arrayContaining([UserRole.EKSTERNAL, UserRole.KEPSEK]),
+    );
+    expect(getRoles(LoansController, "checkAvailability")).toEqual(
+      expect.arrayContaining([UserRole.EKSTERNAL, UserRole.KEPSEK]),
+    );
     expect(getRoles(LoansController, "createLoan")).toContain(UserRole.EKSTERNAL);
     expect(getRoles(LoansController, "getLoans")).toContain(UserRole.EKSTERNAL);
   });

@@ -17,7 +17,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { Trim, TrimOptional } from "@/common/decorators/trim.decorator";
+import { ToNumber, Trim, TrimOptional } from "@/common/decorators/trim.decorator";
 
 export class ProcurementItemInputDto {
   @ApiProperty({ description: "ID Master Barang" })
@@ -25,12 +25,14 @@ export class ProcurementItemInputDto {
   itemId: string;
 
   @ApiProperty({ example: 10, description: "Jumlah unit barang yang dibeli" })
+  @ToNumber()
   @IsInt()
   @Min(1, { message: "Jumlah unit minimal 1" })
   @Max(500, { message: "Jumlah unit maksimal 500 per item pengadaan" })
   quantity: number;
 
   @ApiProperty({ example: 7500000, description: "Harga perolehan satuan (Rp)" })
+  @ToNumber()
   @IsNumber({}, { message: "Harga satuan harus berupa angka" })
   @Min(0, { message: "Harga satuan tidak boleh bernilai negatif" })
   unitPrice: number;

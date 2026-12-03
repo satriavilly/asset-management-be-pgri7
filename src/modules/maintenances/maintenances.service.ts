@@ -181,7 +181,7 @@ export class MaintenancesService {
       );
     }
 
-    if (realCost !== undefined && realCost < 0) {
+    if (realCost !== undefined && realCost !== null && realCost < 0) {
       throw new BadRequestException(
         "Realisasi biaya pemeliharaan tidak boleh bernilai negatif",
       );
@@ -194,7 +194,10 @@ export class MaintenancesService {
           data: {
             status: MaintenanceStatus.COMPLETED,
             completedAt: new Date(),
-            cost: realCost !== undefined ? realCost : maintenance.cost,
+            cost:
+              realCost !== undefined && realCost !== null
+                ? realCost
+                : maintenance.cost,
           },
         });
 

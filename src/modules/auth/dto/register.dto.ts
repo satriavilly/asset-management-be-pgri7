@@ -10,7 +10,11 @@ import {
 } from "class-validator";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { UserRole } from "@prisma/client";
-import { Trim, TrimOptional } from "@/common/decorators/trim.decorator";
+import {
+  PHONE_REGEX,
+  Trim,
+  TrimOptional,
+} from "@/common/decorators/trim.decorator";
 
 export class RegisterDto {
   @ApiProperty({ example: "guru_ipa" })
@@ -52,8 +56,8 @@ export class RegisterDto {
   @TrimOptional()
   @IsString()
   @MaxLength(25, { message: "Nomor telepon maksimal 25 karakter" })
-  @Matches(/^[0-9+\-\s]{8,16}$/, {
-    message: "Format nomor telepon tidak valid (8-16 karakter angka)",
+  @Matches(PHONE_REGEX, {
+    message: "Format nomor telepon tidak valid (wajib mengandung 8-15 digit angka)",
   })
   @IsOptional()
   phoneNumber?: string;

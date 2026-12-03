@@ -13,7 +13,11 @@ import {
 } from "class-validator";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { MaintenanceType } from "@prisma/client";
-import { Trim, TrimOptional } from "@/common/decorators/trim.decorator";
+import {
+  ToOptionalNumber,
+  Trim,
+  TrimOptional,
+} from "@/common/decorators/trim.decorator";
 
 export class ReportDamageDto {
   @ApiProperty({ description: "ID AssetItem yang mengalami kerusakan" })
@@ -56,6 +60,7 @@ export class TriageMaintenanceDto {
   vendorName?: string;
 
   @ApiPropertyOptional({ example: 350000, description: "Estimasi / realisasi biaya perbaikan (Rp)" })
+  @ToOptionalNumber()
   @IsNumber({}, { message: "Biaya pemeliharaan harus berupa angka" })
   @Min(0, { message: "Biaya pemeliharaan tidak boleh bernilai negatif" })
   @IsOptional()
@@ -69,6 +74,7 @@ export class TriageMaintenanceDto {
 
 export class CompleteMaintenanceDto {
   @ApiPropertyOptional({ example: 350000, description: "Realisasi biaya perbaikan akhir (Rp, minimal 0)" })
+  @ToOptionalNumber()
   @IsNumber({}, { message: "Realisasi biaya harus berupa angka" })
   @Min(0, { message: "Realisasi biaya pemeliharaan tidak boleh bernilai negatif" })
   @IsOptional()
