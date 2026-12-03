@@ -1,5 +1,13 @@
+import "reflect-metadata";
+import { BadRequestException } from "@nestjs/common";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
 import { describe, expect, it, vi } from "vitest";
 import { ProcurementsService } from "./procurements.service";
+import { CreateProcurementDto, ProcurementItemInputDto } from "./dto/create-procurement.dto";
+
+const UUID_1 = "11111111-1111-4111-8111-111111111111";
+const UUID_2 = "22222222-2222-4222-8222-222222222222";
 
 describe("Procurement Auto-Generator Formula", () => {
   function generateInventoryCode(
@@ -39,7 +47,7 @@ describe("Procurement Auto-Generator Formula", () => {
   });
 });
 
-describe("ProcurementsService optional targetRoomId & brand", () => {
+describe("ProcurementsService business rules & DTO validations (BUG-005, BUG-006, BUG-007)", () => {
   it("allows procuring Category A assets without targetRoomId and without brand", async () => {
     const tx = {
       procurement: { create: vi.fn().mockResolvedValue({ id: "proc-1", procurementNo: "PROC/2026/001" }) },
@@ -61,7 +69,7 @@ describe("ProcurementsService optional targetRoomId & brand", () => {
     };
     const prisma = {
       procurement: { findUnique: vi.fn().mockResolvedValue(null) },
-      fundingSource: { findUnique: vi.fn().mockResolvedValue({ id: "fs-1" }) },
+      fundingSource: { findUnique: vi.fn().mockResolvedValue({ id: "fs-1", code: "BOS" }) },
       $transaction: vi.fn(async (cb: (client: typeof tx) => Promise<unknown>) => cb(tx)),
     };
 
@@ -92,5 +100,126 @@ describe("ProcurementsService optional targetRoomId & brand", () => {
       ],
     });
     expect(result.generatedCodes).toEqual(["A.01.001.PGRI7.2026"]);
+  });
+
+  it("rejects future procurementDate (BUG-007)", async () => {
+    const prisma = {
+      procurement: { findUnique: vi.fn().mockResolvedValue(null) },
+      fundingSource: { findUnique: vi.fn().mockResolvedValue({ id: "fs-1", code: "BOS" }) },
+      $transaction: vi.fn(),
+    };
+    const service = new ProcurementsService(prisma as never);
+
+    await expect(
+      service.createProcurement(
+        {
+          procurementNo: "PROC/2099/001",
+          fundingSourceId: "fs-1",
+          procurementDate: "2099-01-01",
+          items: [{ itemId: UUID_1, quantity: 1, unitPrice: 100000 }],
+        },
+        "user-1",
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it("rejects unitPrice <= 0 for non-HIBAH funding sources but allows 0 for HIBAH (BUG-005)", async () => {
+    const prismaBos = {
+      procurement: { findUnique: vi.fn().mockResolvedValue(null) },
+      fundingSource: { findUnique: vi.fn().mockResolvedValue({ id: "fs-bos", code: "BOS" }) },
+      $transaction: vi.fn(),
+    };
+    const bosService = new ProcurementsService(prismaBos as never);
+
+    await expect(
+      bosService.createProcurement(
+        {
+          procurementNo: "PROC/2026/ZERO",
+          fundingSourceId: "fs-bos",
+          procurementDate: "2026-11-20",
+          items: [{ itemId: UUID_1, quantity: 1, unitPrice: 0 }],
+        },
+        "user-1",
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    const txHibah = {
+      procurement: { create: vi.fn().mockResolvedValue({ id: "proc-h", procurementNo: "PROC/2026/HIBAH" }) },
+      item: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: UUID_1,
+          name: "Laptop Hibah",
+          brand: "Asus",
+          modelType: null,
+          subCategory: { code: "02", category: { code: "C" } },
+        }),
+      },
+      room: { findUnique: vi.fn() },
+      procurementItem: { create: vi.fn().mockResolvedValue({ id: "pi-h" }) },
+      assetItem: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        createMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const prismaHibah = {
+      procurement: { findUnique: vi.fn().mockResolvedValue(null) },
+      fundingSource: { findUnique: vi.fn().mockResolvedValue({ id: "fs-hibah", code: "HIBAH" }) },
+      $transaction: vi.fn(async (cb: (client: typeof txHibah) => Promise<unknown>) => cb(txHibah)),
+    };
+    const hibahService = new ProcurementsService(prismaHibah as never);
+
+    const res = await hibahService.createProcurement(
+      {
+        procurementNo: "PROC/2026/HIBAH",
+        fundingSourceId: "fs-hibah",
+        procurementDate: "2026-11-20",
+        items: [{ itemId: UUID_1, quantity: 1, unitPrice: 0 }],
+      },
+      "user-1",
+    );
+    expect(res.totalItemsGenerated).toBe(1);
+  });
+
+  it("rejects non-http(s) / javascript: photoUrl and accepts valid https URL or blank (BUG-006)", async () => {
+    const xssItem = plainToInstance(ProcurementItemInputDto, {
+      itemId: UUID_1,
+      quantity: 1,
+      unitPrice: 100000,
+      photoUrl: "javascript:alert(1)",
+    });
+    expect((await validate(xssItem)).some((e) => e.property === "photoUrl")).toBe(true);
+
+    const invalidUrl = plainToInstance(ProcurementItemInputDto, {
+      itemId: UUID_1,
+      quantity: 1,
+      unitPrice: 100000,
+      photoUrl: "not-a-url",
+    });
+    expect((await validate(invalidUrl)).some((e) => e.property === "photoUrl")).toBe(true);
+
+    const validHttps = plainToInstance(ProcurementItemInputDto, {
+      itemId: UUID_1,
+      quantity: 1,
+      unitPrice: 100000,
+      photoUrl: "https://aset.smppgri7bdg.sch.id/uploads/foto.jpg",
+    });
+    expect(await validate(validHttps)).toHaveLength(0);
+
+    const blankPhoto = plainToInstance(ProcurementItemInputDto, {
+      itemId: UUID_1,
+      quantity: 1,
+      unitPrice: 100000,
+      photoUrl: "   ",
+    });
+    expect(await validate(blankPhoto)).toHaveLength(0);
+    expect(blankPhoto.photoUrl).toBeUndefined();
+
+    const fullProc = plainToInstance(CreateProcurementDto, {
+      procurementNo: "   ",
+      fundingSourceId: UUID_2,
+      procurementDate: "2026-11-20",
+      items: [{ itemId: UUID_1, quantity: 1, unitPrice: 100000 }],
+    });
+    expect((await validate(fullProc)).some((e) => e.property === "procurementNo")).toBe(true);
   });
 });

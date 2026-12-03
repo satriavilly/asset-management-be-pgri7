@@ -159,12 +159,13 @@ model Category {
 }
 
 model SubCategory {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  categoryId  String    @map("category_id") @db.Uuid
-  code        String    @db.VarChar(5)
-  name        String    @db.VarChar(100)
-  description String?   @db.Text
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId      String    @map("category_id") @db.Uuid
+  code            String    @db.VarChar(5)
+  name            String    @db.VarChar(100)
+  description     String?   @db.Text
+  usefulLifeYears Int?      @map("useful_life_years")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   items    Item[]

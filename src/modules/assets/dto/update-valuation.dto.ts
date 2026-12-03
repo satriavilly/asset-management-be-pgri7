@@ -1,14 +1,17 @@
-import { IsNotEmpty, IsNumber, IsOptional, IsString, Min } from "class-validator";
+import { IsNumber, IsOptional, IsString, MaxLength, Min } from "class-validator";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { TrimOptional } from "@/common/decorators/trim.decorator";
 
 export class UpdateValuationDto {
-  @ApiProperty({ example: 4500000, description: "Nilai buku aktual barang terkini (diinput manual)" })
-  @IsNumber()
-  @Min(0)
+  @ApiProperty({ example: 4500000, description: "Nilai buku aktual barang terkini (diinput manual, 0 <= nilai <= harga perolehan)" })
+  @IsNumber({}, { message: "Nilai buku terkini harus berupa angka" })
+  @Min(0, { message: "Nilai buku terkini tidak boleh bernilai negatif" })
   currentValue: number;
 
   @ApiPropertyOptional({ example: "Penurunan nilai fisik pasca-servis engsel layar", description: "Alasan penyesuaian nilai" })
+  @TrimOptional()
   @IsString()
+  @MaxLength(500, { message: "Catatan maksimal 500 karakter" })
   @IsOptional()
   notes?: string;
 }

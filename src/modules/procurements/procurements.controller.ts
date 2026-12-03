@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   UseGuards,
 } from "@nestjs/common";
@@ -33,14 +34,16 @@ export class ProcurementsController {
   }
 
   @Get()
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK)
   @ApiOperation({ summary: "Ambil seluruh daftar histori transaksi pengadaan" })
   getProcurements() {
     return this.procurementsService.getProcurements();
   }
 
   @Get(":id")
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK)
   @ApiOperation({ summary: "Ambil rincian detail faktur pengadaan & daftar aset yang dihasilkan" })
-  getProcurementById(@Param("id") id: string) {
+  getProcurementById(@Param("id", ParseUUIDPipe) id: string) {
     return this.procurementsService.getProcurementById(id);
   }
 }

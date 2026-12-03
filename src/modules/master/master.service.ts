@@ -135,6 +135,7 @@ export class MasterService {
         code: dto.code,
         name: dto.name,
         description: dto.description ?? null,
+        usefulLifeYears: dto.usefulLifeYears ?? null,
       },
       include: {
         category: true,
@@ -184,6 +185,7 @@ export class MasterService {
         ...(dto.code !== undefined ? { code: dto.code } : {}),
         ...(dto.name !== undefined ? { name: dto.name } : {}),
         ...(dto.description !== undefined ? { description: dto.description } : {}),
+        ...(dto.usefulLifeYears !== undefined ? { usefulLifeYears: dto.usefulLifeYears } : {}),
       },
       include: {
         category: true,

@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Query,
   UseGuards,
@@ -24,7 +25,8 @@ export class AssetsController {
   constructor(private assetsService: AssetsService) {}
 
   @Get()
-  @ApiOperation({ summary: "Ambil daftar seluruh fisik aset dengan filter & pagination" })
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK, UserRole.GURU)
+  @ApiOperation({ summary: "Ambil daftar seluruh fisik aset dengan filter, umur aset, & pagination" })
   @ApiQuery({ name: "search", required: false, description: "Cari kode, serial no, nama, merek" })
   @ApiQuery({ name: "roomId", required: false, description: "Filter per ruangan" })
   @ApiQuery({ name: "categoryId", required: false, description: "Filter per kategori utama (A-G)" })
@@ -52,16 +54,33 @@ export class AssetsController {
     });
   }
 
+  @Get("loanable")
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.GURU, UserRole.EKSTERNAL)
+  @ApiOperation({
+    summary: "Daftar aset tersedia (proyeksi non-finansial) untuk dropdown pengajuan peminjaman (termasuk EKSTERNAL)",
+  })
+  @ApiQuery({ name: "search", required: false, description: "Cari kode inventaris, nama, atau merek barang" })
+  @ApiQuery({ name: "roomId", required: false, description: "Filter per ruangan" })
+  @ApiQuery({ name: "categoryId", required: false, description: "Filter per kategori utama" })
+  getLoanableAssets(
+    @Query("search") search?: string,
+    @Query("roomId") roomId?: string,
+    @Query("categoryId") categoryId?: string,
+  ) {
+    return this.assetsService.getLoanableAssets({ search, roomId, categoryId });
+  }
+
   @Public()
   @Get("code/:inventoryCode")
-  @ApiOperation({ summary: "Pencarian publik aset via Kode Inventaris (Hasil Scan QR Kamera)" })
+  @ApiOperation({ summary: "Pencarian publik non-finansial aset via Kode Inventaris (Hasil Scan QR Kamera)" })
   lookupByCode(@Param("inventoryCode") inventoryCode: string) {
     return this.assetsService.lookupByCode(inventoryCode);
   }
 
   @Get(":id")
-  @ApiOperation({ summary: "Ambil detail lengkap fisik aset, histori servis, mutasi, dan peminjaman" })
-  getAssetById(@Param("id") id: string) {
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK, UserRole.GURU)
+  @ApiOperation({ summary: "Ambil detail lengkap fisik aset, umur aset, histori servis, mutasi, dan peminjaman" })
+  getAssetById(@Param("id", ParseUUIDPipe) id: string) {
     return this.assetsService.getAssetById(id);
   }
 
@@ -69,7 +88,7 @@ export class AssetsController {
   @Roles(UserRole.ADMIN, UserRole.SARPRAS)
   @ApiOperation({ summary: "Pembaruan manual nilai buku penyusutan aset (Khusus Sarpras)" })
   updateValuation(
-    @Param("id") id: string,
+    @Param("id", ParseUUIDPipe) id: string,
     @Body() dto: UpdateValuationDto,
   ) {
     return this.assetsService.updateValuation(id, dto);
@@ -78,7 +97,7 @@ export class AssetsController {
   @Get(":id/label")
   @Roles(UserRole.ADMIN, UserRole.SARPRAS)
   @ApiOperation({ summary: "Ambil payload lengkap untuk cetak stiker label QR ukuran 10 cm x 5 cm" })
-  getLabelData(@Param("id") id: string) {
+  getLabelData(@Param("id", ParseUUIDPipe) id: string) {
     return this.assetsService.getLabelData(id);
   }
 }

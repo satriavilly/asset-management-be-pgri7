@@ -1,11 +1,18 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "@/prisma/prisma.service";
 import { ReportDamageDto, TriageMaintenanceDto } from "./dto/report-damage.dto";
-import { AssetCondition, AssetStatus, MaintenanceStatus, MaintenanceType } from "@prisma/client";
+import { AssetCondition, AssetStatus, MaintenanceStatus } from "@prisma/client";
+
+const ACTIVE_MAINTENANCE_STATUSES: MaintenanceStatus[] = [
+  MaintenanceStatus.REPORTED,
+  MaintenanceStatus.INSPECTED,
+  MaintenanceStatus.IN_PROGRESS,
+];
 
 @Injectable()
 export class MaintenancesService {
@@ -19,6 +26,25 @@ export class MaintenancesService {
       throw new NotFoundException("Aset tidak ditemukan");
     }
 
+    if (asset.isDisposed || asset.status === AssetStatus.DISPOSED) {
+      throw new BadRequestException(
+        "Aset yang sudah dimusnahkan tidak dapat dilaporkan rusak",
+      );
+    }
+
+    const existingActive = await this.prisma.assetMaintenance.findFirst({
+      where: {
+        assetItemId: dto.assetItemId,
+        status: { in: ACTIVE_MAINTENANCE_STATUSES },
+      },
+      select: { id: true, status: true },
+    });
+    if (existingActive) {
+      throw new ConflictException(
+        "Aset ini masih memiliki laporan kerusakan aktif yang belum diselesaikan",
+      );
+    }
+
     return this.prisma.$transaction(
       async (tx) => {
         // 1. Create maintenance record
@@ -26,8 +52,8 @@ export class MaintenancesService {
           data: {
             assetItemId: dto.assetItemId,
             reportedBy: reporterId,
-            damageDescription: dto.damageDescription,
-            damagePhotoUrl: dto.damagePhotoUrl,
+            damageDescription: dto.damageDescription.trim(),
+            damagePhotoUrl: dto.damagePhotoUrl.trim(),
             status: MaintenanceStatus.REPORTED,
           },
           include: {
@@ -77,6 +103,23 @@ export class MaintenancesService {
       throw new NotFoundException("Laporan pemeliharaan tidak ditemukan");
     }
 
+    if (
+      maintenance.status === MaintenanceStatus.COMPLETED ||
+      maintenance.status === MaintenanceStatus.ESCALATED_DISPOSAL
+    ) {
+      throw new BadRequestException("Laporan pemeliharaan ini sudah selesai diproses");
+    }
+
+    if (dto.cost !== undefined && dto.cost < 0) {
+      throw new BadRequestException("Biaya pemeliharaan tidak boleh bernilai negatif");
+    }
+
+    if (!dto.escalateToDisposal && !dto.maintenanceType) {
+      throw new BadRequestException(
+        "Jenis pemeliharaan (SELF/VENDOR) wajib diisi jika tidak dieskalasi ke pemusnahan",
+      );
+    }
+
     return this.prisma.$transaction(
       async (tx) => {
         if (dto.escalateToDisposal) {
@@ -106,7 +149,7 @@ export class MaintenancesService {
           data: {
             maintenanceType: dto.maintenanceType,
             vendorName: dto.vendorName,
-            cost: dto.cost || 0,
+            cost: dto.cost ?? 0,
             status: MaintenanceStatus.IN_PROGRESS,
           },
         });
@@ -123,9 +166,25 @@ export class MaintenancesService {
   async completeMaintenance(id: string, realCost?: number) {
     const maintenance = await this.prisma.assetMaintenance.findUnique({
       where: { id },
+      include: { assetItem: true },
     });
     if (!maintenance) {
       throw new NotFoundException("Laporan pemeliharaan tidak ditemukan");
+    }
+
+    if (
+      maintenance.status === MaintenanceStatus.COMPLETED ||
+      maintenance.status === MaintenanceStatus.ESCALATED_DISPOSAL
+    ) {
+      throw new BadRequestException(
+        "Laporan pemeliharaan ini sudah diselesaikan atau dialihkan ke pemusnahan",
+      );
+    }
+
+    if (realCost !== undefined && realCost < 0) {
+      throw new BadRequestException(
+        "Realisasi biaya pemeliharaan tidak boleh bernilai negatif",
+      );
     }
 
     return this.prisma.$transaction(
@@ -139,14 +198,24 @@ export class MaintenancesService {
           },
         });
 
-        // Restore asset to AVAILABLE and GOOD condition
-        await tx.assetItem.update({
-          where: { id: maintenance.assetItemId },
-          data: {
-            status: AssetStatus.AVAILABLE,
-            condition: AssetCondition.GOOD,
+        // Only restore asset to AVAILABLE/GOOD if not disposed and no other active tickets remain
+        const remainingActiveTickets = await tx.assetMaintenance.count({
+          where: {
+            assetItemId: maintenance.assetItemId,
+            id: { not: id },
+            status: { in: ACTIVE_MAINTENANCE_STATUSES },
           },
         });
+
+        if (remainingActiveTickets === 0 && !maintenance.assetItem?.isDisposed) {
+          await tx.assetItem.update({
+            where: { id: maintenance.assetItemId },
+            data: {
+              status: AssetStatus.AVAILABLE,
+              condition: AssetCondition.GOOD,
+            },
+          });
+        }
 
         return updated;
       },

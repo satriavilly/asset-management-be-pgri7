@@ -3,13 +3,14 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   UseGuards,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { MutationsService } from "./mutations.service";
-import { CreateMutationDto } from "./dto/create-mutation.dto";
+import { CreateMutationDto, ReviewMutationDto } from "./dto/create-mutation.dto";
 import { CurrentUser } from "@/common/decorators/current-user.decorator";
 import { Roles } from "@/common/decorators/roles.decorator";
 import { UserRole } from "@prisma/client";
@@ -34,6 +35,7 @@ export class MutationsController {
   }
 
   @Get()
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK, UserRole.GURU)
   @ApiOperation({ summary: "Daftar seluruh permohonan & histori mutasi ruangan" })
   getMutations() {
     return this.mutationsService.getMutations();
@@ -43,24 +45,29 @@ export class MutationsController {
   @Roles(UserRole.ADMIN, UserRole.SARPRAS)
   @ApiOperation({ summary: "Persetujuan permohonan mutasi ruangan (Wakasek Sarpras)" })
   reviewMutation(
-    @Param("id") id: string,
-    @Body("approve") approve: boolean,
-    @Body("executeImmediately") executeImmediately: boolean,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() dto: ReviewMutationDto,
     @CurrentUser("id") approverId: string,
   ) {
-    return this.mutationsService.reviewMutation(id, approve, approverId, executeImmediately);
+    return this.mutationsService.reviewMutation(
+      id,
+      dto.approve,
+      approverId,
+      dto.executeImmediately ?? false,
+    );
   }
 
   @Post(":id/execute")
   @Roles(UserRole.ADMIN, UserRole.SARPRAS)
   @ApiOperation({ summary: "Konfirmasi pemindahan fisik tuntas, update lokasi aset, & update DIR" })
-  executeMutation(@Param("id") id: string) {
+  executeMutation(@Param("id", ParseUUIDPipe) id: string) {
     return this.mutationsService.executeMutation(id);
   }
 
   @Get(":id/bast")
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK, UserRole.GURU)
   @ApiOperation({ summary: "Ambil data siap cetak Berita Acara Serah Terima (BAST) Mutasi Aset" })
-  getMutationBast(@Param("id") id: string) {
+  getMutationBast(@Param("id", ParseUUIDPipe) id: string) {
     return this.mutationsService.getMutationBast(id);
   }
 }

@@ -38,6 +38,7 @@ export class MasterController {
   // CATEGORIES
   // -------------------------------------------------------------
   @Get("categories")
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK, UserRole.GURU)
   @ApiOperation({ summary: "Ambil daftar seluruh kategori utama (A s.d G)" })
   getCategories() {
     return this.masterService.getCategories();
@@ -73,9 +74,12 @@ export class MasterController {
   // SUB-CATEGORIES
   // -------------------------------------------------------------
   @Get("sub-categories")
-  @ApiOperation({ summary: "Ambil daftar sub-kategori (01 s.d 20)" })
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK, UserRole.GURU)
+  @ApiOperation({ summary: "Ambil daftar sub-kategori (01 s.d 20) beserta umur aset" })
   @ApiQuery({ name: "categoryId", required: false, description: "Filter berdasarkan ID Kategori" })
-  getSubCategories(@Query("categoryId") categoryId?: string) {
+  getSubCategories(
+    @Query("categoryId", new ParseUUIDPipe({ optional: true })) categoryId?: string,
+  ) {
     return this.masterService.getSubCategories(categoryId);
   }
 
@@ -109,12 +113,13 @@ export class MasterController {
   // ITEMS (MASTER KATALOG BARANG)
   // -------------------------------------------------------------
   @Get("items")
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK, UserRole.GURU)
   @ApiOperation({ summary: "Katalog master barang (merek, satuan, spesifikasi)" })
   @ApiQuery({ name: "search", required: false, description: "Cari nama atau merek barang" })
   @ApiQuery({ name: "subCategoryId", required: false, description: "Filter per sub-kategori" })
   getItems(
     @Query("search") search?: string,
-    @Query("subCategoryId") subCategoryId?: string,
+    @Query("subCategoryId", new ParseUUIDPipe({ optional: true })) subCategoryId?: string,
   ) {
     return this.masterService.getItems(search, subCategoryId);
   }
@@ -149,6 +154,7 @@ export class MasterController {
   // ROOMS (MASTER RUANGAN)
   // -------------------------------------------------------------
   @Get("rooms")
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK, UserRole.GURU)
   @ApiOperation({ summary: "Daftar ruangan sekolah & Penanggung Jawab Ruangan" })
   getRooms() {
     return this.masterService.getRooms();
@@ -184,6 +190,7 @@ export class MasterController {
   // FUNDING SOURCES (SUMBER DANA)
   // -------------------------------------------------------------
   @Get("funding-sources")
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK, UserRole.GURU)
   @ApiOperation({ summary: "Daftar sumber dana / perolehan (Swadaya, BOS, RMP, Hibah)" })
   getFundingSources() {
     return this.masterService.getFundingSources();

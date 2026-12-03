@@ -23,16 +23,21 @@ async function main() {
   }
   console.log("✅ Funding sources seeded.");
 
-  // 2. Categories & Sub-Categories (Buku Induk PGRI 7 Standard)
-  const categoryCatalog = [
+  // 2. Categories & Sub-Categories (Buku Induk PGRI 7 Standard + Default Umur Aset)
+  const categoryCatalog: {
+    code: string;
+    name: string;
+    description: string;
+    subCategories: { code: string; name: string; usefulLifeYears: number | null }[];
+  }[] = [
     {
       code: "A",
       name: "Tanah dan Bangunan",
       description: "Aset tetap berupa lahan, gedung, dan prasarana fisik dasar",
       subCategories: [
-        { code: "01", name: "Tanah" },
-        { code: "02", name: "Bangunan" },
-        { code: "03", name: "Lain-lain" },
+        { code: "01", name: "Tanah", usefulLifeYears: null },
+        { code: "02", name: "Bangunan", usefulLifeYears: 20 },
+        { code: "03", name: "Lain-lain", usefulLifeYears: 10 },
       ],
     },
     {
@@ -40,23 +45,23 @@ async function main() {
       name: "Meubelair",
       description: "Perabotan mebel kelas, kantor, dan ruang rapat",
       subCategories: [
-        { code: "01", name: "Meja Siswa" },
-        { code: "02", name: "Kursi Siswa" },
-        { code: "03", name: "Meja Guru" },
-        { code: "04", name: "Kursi Guru" },
-        { code: "05", name: "Kursi Stainless" },
-        { code: "06", name: "Kursi Meeting" },
-        { code: "07", name: "Kursi Lipat" },
-        { code: "08", name: "Kursi Plastik" },
-        { code: "09", name: "Lemari" },
-        { code: "10", name: "File Kabinet" },
-        { code: "11", name: "Loker" },
-        { code: "12", name: "Brankas" },
-        { code: "13", name: "Bufet" },
-        { code: "14", name: "Papan Tulis" },
-        { code: "15", name: "Meja Rapat" },
-        { code: "16", name: "Mading" },
-        { code: "17", name: "Lain-lain" },
+        { code: "01", name: "Meja Siswa", usefulLifeYears: 5 },
+        { code: "02", name: "Kursi Siswa", usefulLifeYears: 5 },
+        { code: "03", name: "Meja Guru", usefulLifeYears: 5 },
+        { code: "04", name: "Kursi Guru", usefulLifeYears: 5 },
+        { code: "05", name: "Kursi Stainless", usefulLifeYears: 8 },
+        { code: "06", name: "Kursi Meeting", usefulLifeYears: 5 },
+        { code: "07", name: "Kursi Lipat", usefulLifeYears: 5 },
+        { code: "08", name: "Kursi Plastik", usefulLifeYears: 3 },
+        { code: "09", name: "Lemari", usefulLifeYears: 10 },
+        { code: "10", name: "File Kabinet", usefulLifeYears: 10 },
+        { code: "11", name: "Loker", usefulLifeYears: 10 },
+        { code: "12", name: "Brankas", usefulLifeYears: 15 },
+        { code: "13", name: "Bufet", usefulLifeYears: 10 },
+        { code: "14", name: "Papan Tulis", usefulLifeYears: 5 },
+        { code: "15", name: "Meja Rapat", usefulLifeYears: 8 },
+        { code: "16", name: "Mading", usefulLifeYears: 5 },
+        { code: "17", name: "Lain-lain", usefulLifeYears: 5 },
       ],
     },
     {
@@ -64,26 +69,26 @@ async function main() {
       name: "Elektronik",
       description: "Peralatan komputasi, multimedia, audio visual, dan elektronik",
       subCategories: [
-        { code: "01", name: "Komputer" },
-        { code: "02", name: "Laptop" },
-        { code: "03", name: "Printer" },
-        { code: "04", name: "Scanner" },
-        { code: "05", name: "Radio" },
-        { code: "06", name: "Proyektor" },
-        { code: "07", name: "Kamera Foto" },
-        { code: "08", name: "Handycam" },
-        { code: "09", name: "Televisi" },
-        { code: "10", name: "Speaker" },
-        { code: "11", name: "Amplifier" },
-        { code: "12", name: "Telpon/HP" },
-        { code: "13", name: "UPS/Stabilizer" },
-        { code: "14", name: "CCTV" },
-        { code: "15", name: "AC" },
-        { code: "16", name: "Dispenser" },
-        { code: "17", name: "Megaphone" },
-        { code: "18", name: "Kipas Angin" },
-        { code: "19", name: "Mesin Fotocopy" },
-        { code: "20", name: "Lain-lain" },
+        { code: "01", name: "Komputer", usefulLifeYears: 4 },
+        { code: "02", name: "Laptop", usefulLifeYears: 4 },
+        { code: "03", name: "Printer", usefulLifeYears: 4 },
+        { code: "04", name: "Scanner", usefulLifeYears: 4 },
+        { code: "05", name: "Radio", usefulLifeYears: 5 },
+        { code: "06", name: "Proyektor", usefulLifeYears: 5 },
+        { code: "07", name: "Kamera Foto", usefulLifeYears: 5 },
+        { code: "08", name: "Handycam", usefulLifeYears: 5 },
+        { code: "09", name: "Televisi", usefulLifeYears: 5 },
+        { code: "10", name: "Speaker", usefulLifeYears: 5 },
+        { code: "11", name: "Amplifier", usefulLifeYears: 5 },
+        { code: "12", name: "Telpon/HP", usefulLifeYears: 3 },
+        { code: "13", name: "UPS/Stabilizer", usefulLifeYears: 3 },
+        { code: "14", name: "CCTV", usefulLifeYears: 5 },
+        { code: "15", name: "AC", usefulLifeYears: 5 },
+        { code: "16", name: "Dispenser", usefulLifeYears: 4 },
+        { code: "17", name: "Megaphone", usefulLifeYears: 4 },
+        { code: "18", name: "Kipas Angin", usefulLifeYears: 4 },
+        { code: "19", name: "Mesin Fotocopy", usefulLifeYears: 5 },
+        { code: "20", name: "Lain-lain", usefulLifeYears: 4 },
       ],
     },
     {
@@ -91,8 +96,8 @@ async function main() {
       name: "Mekanik",
       description: "Peralatan mekanik dan pertukangan mesin",
       subCategories: [
-        { code: "01", name: "Bor" },
-        { code: "02", name: "Lain-lain" },
+        { code: "01", name: "Bor", usefulLifeYears: 5 },
+        { code: "02", name: "Lain-lain", usefulLifeYears: 5 },
       ],
     },
     {
@@ -100,13 +105,13 @@ async function main() {
       name: "Alat Rumah Tangga",
       description: "Perlengkapan kebersihan, sanitasi, dan tangga",
       subCategories: [
-        { code: "01", name: "Tangga" },
-        { code: "02", name: "Kompor Gas" },
-        { code: "03", name: "Tabung Gas" },
-        { code: "04", name: "Alat Makan Minum" },
-        { code: "05", name: "Alat Pertukangan" },
-        { code: "06", name: "Alat Kebersihan" },
-        { code: "07", name: "Lain-lain" },
+        { code: "01", name: "Tangga", usefulLifeYears: 8 },
+        { code: "02", name: "Kompor Gas", usefulLifeYears: 5 },
+        { code: "03", name: "Tabung Gas", usefulLifeYears: 8 },
+        { code: "04", name: "Alat Makan Minum", usefulLifeYears: 3 },
+        { code: "05", name: "Alat Pertukangan", usefulLifeYears: 5 },
+        { code: "06", name: "Alat Kebersihan", usefulLifeYears: 2 },
+        { code: "07", name: "Lain-lain", usefulLifeYears: 3 },
       ],
     },
     {
@@ -114,16 +119,16 @@ async function main() {
       name: "Pendukung KBM",
       description: "Alat peraga edukasi, laboratorium, kesenian, dan olahraga",
       subCategories: [
-        { code: "01", name: "Pramuka/Paskibra" },
-        { code: "02", name: "Alat Seni" },
-        { code: "03", name: "Alat Musik" },
-        { code: "04", name: "Alat UKS" },
-        { code: "05", name: "Alat Olahraga" },
-        { code: "06", name: "Buku Perpustakaan" },
-        { code: "07", name: "Alat Peraga Matematika" },
-        { code: "08", name: "Alat Peraga IPA" },
-        { code: "09", name: "Alat Peraga IPS" },
-        { code: "10", name: "Lain-lain" },
+        { code: "01", name: "Pramuka/Paskibra", usefulLifeYears: 4 },
+        { code: "02", name: "Alat Seni", usefulLifeYears: 5 },
+        { code: "03", name: "Alat Musik", usefulLifeYears: 5 },
+        { code: "04", name: "Alat UKS", usefulLifeYears: 5 },
+        { code: "05", name: "Alat Olahraga", usefulLifeYears: 4 },
+        { code: "06", name: "Buku Perpustakaan", usefulLifeYears: 5 },
+        { code: "07", name: "Alat Peraga Matematika", usefulLifeYears: 5 },
+        { code: "08", name: "Alat Peraga IPA", usefulLifeYears: 5 },
+        { code: "09", name: "Alat Peraga IPS", usefulLifeYears: 5 },
+        { code: "10", name: "Lain-lain", usefulLifeYears: 5 },
       ],
     },
     {
@@ -131,23 +136,23 @@ async function main() {
       name: "ATK (Habis Pakai)",
       description: "Alat tulis kantor dan bahan habis pakai operasional",
       subCategories: [
-        { code: "01", name: "Kertas A4" },
-        { code: "02", name: "Kertas F4" },
-        { code: "03", name: "Pulpen" },
-        { code: "04", name: "Pensil" },
-        { code: "05", name: "Spidol" },
-        { code: "06", name: "Penghapus Papan Tulis" },
-        { code: "07", name: "Tinta Printer" },
-        { code: "08", name: "Bak Stempel" },
-        { code: "09", name: "Isi Hekter" },
-        { code: "10", name: "Lakban Bening" },
-        { code: "11", name: "Lakban Hitam" },
-        { code: "12", name: "Kertas Jilid" },
-        { code: "13", name: "Amplop" },
-        { code: "14", name: "Map" },
-        { code: "15", name: "Tinta Spidol" },
-        { code: "16", name: "Double Tape" },
-        { code: "17", name: "Lain-lain" },
+        { code: "01", name: "Kertas A4", usefulLifeYears: 1 },
+        { code: "02", name: "Kertas F4", usefulLifeYears: 1 },
+        { code: "03", name: "Pulpen", usefulLifeYears: 1 },
+        { code: "04", name: "Pensil", usefulLifeYears: 1 },
+        { code: "05", name: "Spidol", usefulLifeYears: 1 },
+        { code: "06", name: "Penghapus Papan Tulis", usefulLifeYears: 1 },
+        { code: "07", name: "Tinta Printer", usefulLifeYears: 1 },
+        { code: "08", name: "Bak Stempel", usefulLifeYears: 1 },
+        { code: "09", name: "Isi Hekter", usefulLifeYears: 1 },
+        { code: "10", name: "Lakban Bening", usefulLifeYears: 1 },
+        { code: "11", name: "Lakban Hitam", usefulLifeYears: 1 },
+        { code: "12", name: "Kertas Jilid", usefulLifeYears: 1 },
+        { code: "13", name: "Amplop", usefulLifeYears: 1 },
+        { code: "14", name: "Map", usefulLifeYears: 1 },
+        { code: "15", name: "Tinta Spidol", usefulLifeYears: 1 },
+        { code: "16", name: "Double Tape", usefulLifeYears: 1 },
+        { code: "17", name: "Lain-lain", usefulLifeYears: 1 },
       ],
     },
   ];
@@ -164,7 +169,7 @@ async function main() {
     });
 
     for (const sub of cat.subCategories) {
-      await prisma.subCategory.upsert({
+      const upsertedSub = await prisma.subCategory.upsert({
         where: {
           categoryId_code: {
             categoryId: createdCat.id,
@@ -176,8 +181,17 @@ async function main() {
           categoryId: createdCat.id,
           code: sub.code,
           name: sub.name,
+          usefulLifeYears: sub.usefulLifeYears,
         },
       });
+
+      // Backfill default usefulLifeYears on existing rows that do not have one yet
+      if (upsertedSub.usefulLifeYears === null && sub.usefulLifeYears !== null) {
+        await prisma.subCategory.update({
+          where: { id: upsertedSub.id },
+          data: { usefulLifeYears: sub.usefulLifeYears },
+        });
+      }
     }
   }
   console.log("✅ Categories (A-G) and sub-categories seeded.");

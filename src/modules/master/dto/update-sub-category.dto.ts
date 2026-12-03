@@ -1,23 +1,26 @@
 import { Transform } from "class-transformer";
 import {
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
   ValidateIf,
 } from "class-validator";
 import { ApiPropertyOptional } from "@nestjs/swagger";
+import { Trim, TrimNullable } from "@/common/decorators/trim.decorator";
 
-const trimString = ({ value }: { value: unknown }) =>
-  typeof value === "string" ? value.trim() : value;
-
-const trimNullableString = ({ value }: { value: unknown }) => {
+const parseNullableInt = ({ value }: { value: unknown }) => {
   if (value === undefined) return undefined;
   if (value === null) return null;
   if (typeof value === "string") {
     const trimmed = value.trim();
-    return trimmed === "" ? null : trimmed;
+    if (trimmed === "") return null;
+    const parsed = Number(trimmed);
+    return Number.isNaN(parsed) ? value : parsed;
   }
   return value;
 };
@@ -29,7 +32,7 @@ export class UpdateSubCategoryDto {
   categoryId?: string;
 
   @ApiPropertyOptional({ example: "09", description: "Kode sub-kategori (unik per kategori)" })
-  @Transform(trimString)
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(5)
@@ -37,7 +40,7 @@ export class UpdateSubCategoryDto {
   code?: string;
 
   @ApiPropertyOptional({ example: "Kamera CCTV", description: "Nama sub-kategori" })
-  @Transform(trimString)
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
@@ -49,9 +52,22 @@ export class UpdateSubCategoryDto {
     nullable: true,
     description: "Keterangan / deskripsi sub-kategori",
   })
-  @Transform(trimNullableString)
+  @TrimNullable()
   @ValidateIf((_, value) => value !== undefined && value !== null)
   @IsString()
   @IsOptional()
   description?: string | null;
+
+  @ApiPropertyOptional({
+    example: 5,
+    nullable: true,
+    description: "Umur aset / masa manfaat standar dalam satuan tahun (isi null untuk tanpa batas seperti Tanah)",
+  })
+  @Transform(parseNullableInt)
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsInt({ message: "Umur aset harus berupa bilangan bulat (tahun)" })
+  @Min(1, { message: "Umur aset minimal 1 tahun" })
+  @Max(100, { message: "Umur aset maksimal 100 tahun" })
+  @IsOptional()
+  usefulLifeYears?: number | null;
 }

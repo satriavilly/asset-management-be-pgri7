@@ -3,11 +3,13 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { AuditsService } from "./audits.service";
 import { CreateAuditSessionDto, ScanAuditItemDto } from "./dto/create-audit-session.dto";
 import { CurrentUser } from "@/common/decorators/current-user.decorator";
@@ -34,6 +36,7 @@ export class AuditsController {
   }
 
   @Get("sessions")
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK)
   @ApiOperation({ summary: "Daftar seluruh riwayat sesi audit stock opname tahunan/semester" })
   getSessions() {
     return this.auditsService.getSessions();
@@ -43,22 +46,27 @@ export class AuditsController {
   @Roles(UserRole.ADMIN, UserRole.SARPRAS)
   @ApiOperation({ summary: "Kirim data hasil scan QR Code fisik aset di ruangan secara realtime" })
   scanItem(
-    @Param("id") sessionId: string,
+    @Param("id", ParseUUIDPipe) sessionId: string,
     @Body() dto: ScanAuditItemDto,
   ) {
     return this.auditsService.scanItem(sessionId, dto);
   }
 
   @Get("sessions/:id/reconciliation")
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK)
+  @ApiQuery({ name: "roomId", required: false, description: "Filter rekonsiliasi berdasarkan UUID ruangan tertentu" })
   @ApiOperation({ summary: "Kalkulasi selisih rekonsiliasi audit (Aset Cocok, Salah Ruang, & Belum Ditemukan)" })
-  getReconciliation(@Param("id") sessionId: string) {
-    return this.auditsService.getReconciliation(sessionId);
+  getReconciliation(
+    @Param("id", ParseUUIDPipe) sessionId: string,
+    @Query("roomId", new ParseUUIDPipe({ optional: true })) roomId?: string,
+  ) {
+    return this.auditsService.getReconciliation(sessionId, roomId);
   }
 
   @Patch("sessions/:id/close")
   @Roles(UserRole.ADMIN, UserRole.SARPRAS)
   @ApiOperation({ summary: "Tutup sesi audit fisik & sahkan rekonsiliasi data" })
-  closeSession(@Param("id") sessionId: string) {
+  closeSession(@Param("id", ParseUUIDPipe) sessionId: string) {
     return this.auditsService.closeSession(sessionId);
   }
 }

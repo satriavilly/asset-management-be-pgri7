@@ -4,25 +4,78 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { isUUID } from "class-validator";
 import { PrismaService } from "@/prisma/prisma.service";
 import { CreateLoanDto, ReturnLoanDto } from "./dto/create-loan.dto";
-import { AssetCondition, AssetStatus, LoanStatus } from "@prisma/client";
+import {
+  AssetCondition,
+  AssetStatus,
+  BorrowerType,
+  LoanStatus,
+  UserRole,
+} from "@prisma/client";
+
+const SAFE_LOAN_ASSET_SELECT = {
+  id: true,
+  inventoryCode: true,
+  condition: true,
+  status: true,
+  photoUrl: true,
+  item: {
+    select: {
+      id: true,
+      name: true,
+      brand: true,
+      modelType: true,
+      unit: true,
+    },
+  },
+  currentRoom: {
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      buildingName: true,
+      floor: true,
+    },
+  },
+} as const;
 
 @Injectable()
 export class LoansService {
   constructor(private prisma: PrismaService) {}
 
-  async checkAvailability(assetItemIds: string[], startDateStr: string, expectedReturnDateStr: string) {
+  async checkAvailability(
+    assetItemIds: string[],
+    startDateStr: string,
+    expectedReturnDateStr: string,
+  ) {
+    const cleanIds = assetItemIds.filter((id) => Boolean(id && id.trim()));
+    if (cleanIds.length === 0) {
+      throw new BadRequestException("Minimal satu aset harus dipilih");
+    }
+    for (const assetId of cleanIds) {
+      if (!isUUID(assetId)) {
+        throw new BadRequestException(`Format ID aset '${assetId}' tidak valid`);
+      }
+    }
+
     const startDate = new Date(startDateStr);
     const expectedReturnDate = new Date(expectedReturnDateStr);
 
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(expectedReturnDate.getTime())) {
+      throw new BadRequestException("Format tanggal peminjaman tidak valid");
+    }
+
     if (startDate > expectedReturnDate) {
-      throw new BadRequestException("Tanggal mulai pinjam tidak boleh melebihi tanggal pengembalian");
+      throw new BadRequestException(
+        "Tanggal mulai pinjam tidak boleh melebihi tanggal pengembalian",
+      );
     }
 
     const conflicts: { assetItemId: string; inventoryCode: string; conflictingLoanNo: string }[] = [];
 
-    for (const assetId of assetItemIds) {
+    for (const assetId of cleanIds) {
       const asset = await this.prisma.assetItem.findUnique({
         where: { id: assetId },
       });
@@ -31,7 +84,11 @@ export class LoansService {
         throw new NotFoundException(`Aset ID ${assetId} tidak ditemukan`);
       }
 
-      if (asset.isDisposed || asset.status === AssetStatus.DISPOSED || asset.status === AssetStatus.UNDER_MAINTENANCE) {
+      if (
+        asset.isDisposed ||
+        asset.status === AssetStatus.DISPOSED ||
+        asset.status === AssetStatus.UNDER_MAINTENANCE
+      ) {
         conflicts.push({
           assetItemId: asset.id,
           inventoryCode: asset.inventoryCode,
@@ -70,7 +127,10 @@ export class LoansService {
     };
   }
 
-  async createLoan(dto: CreateLoanDto) {
+  async createLoan(
+    dto: CreateLoanDto,
+    currentUser?: { id: string; role: UserRole },
+  ) {
     const existing = await this.prisma.assetLoan.findUnique({
       where: { loanNo: dto.loanNo },
     });
@@ -78,13 +138,24 @@ export class LoansService {
       throw new ConflictException(`Nomor peminjaman ${dto.loanNo} sudah terdaftar`);
     }
 
-    const availability = await this.checkAvailability(dto.assetItemIds, dto.startDate, dto.expectedReturnDate);
+    const availability = await this.checkAvailability(
+      dto.assetItemIds,
+      dto.startDate,
+      dto.expectedReturnDate,
+    );
     if (!availability.isAvailable) {
       throw new ConflictException({
         message: "Sebagian aset yang dipilih memiliki jadwal peminjaman bentrok atau tidak tersedia",
         conflicts: availability.conflicts,
       });
     }
+
+    const isExternal = currentUser?.role === UserRole.EKSTERNAL;
+    const borrowerType = isExternal ? BorrowerType.EXTERNAL : dto.borrowerType;
+    const borrowerUserId = isExternal
+      ? currentUser.id
+      : dto.borrowerUserId ??
+        (currentUser?.role === UserRole.GURU ? currentUser.id : undefined);
 
     const startDate = new Date(dto.startDate);
     const expectedReturnDate = new Date(dto.expectedReturnDate);
@@ -94,8 +165,8 @@ export class LoansService {
         const loan = await tx.assetLoan.create({
           data: {
             loanNo: dto.loanNo,
-            borrowerType: dto.borrowerType,
-            borrowerUserId: dto.borrowerUserId,
+            borrowerType,
+            borrowerUserId,
             borrowerName: dto.borrowerName,
             borrowerPhone: dto.borrowerPhone,
             borrowerIdCard: dto.borrowerIdCard,
@@ -119,11 +190,16 @@ export class LoansService {
           });
         }
 
-        return this.prisma.assetLoan.findUnique({
+        // Read back inside the same transaction so the created loan is visible (never returns null)
+        return tx.assetLoan.findUnique({
           where: { id: loan.id },
           include: {
             items: {
-              include: { assetItem: { include: { item: true } } },
+              include: {
+                assetItem: isExternal
+                  ? { select: SAFE_LOAN_ASSET_SELECT }
+                  : { include: { item: true } },
+              },
             },
           },
         });
@@ -135,17 +211,20 @@ export class LoansService {
     );
   }
 
-  async getLoans() {
+  async getLoans(currentUser?: { id: string; role: UserRole }) {
+    const isExternal = currentUser?.role === UserRole.EKSTERNAL;
+
     return this.prisma.assetLoan.findMany({
+      where: isExternal ? { borrowerUserId: currentUser.id } : undefined,
       orderBy: { createdAt: "desc" },
       include: {
         borrowerUser: { select: { id: true, fullName: true, role: true } },
         approver: { select: { id: true, fullName: true } },
         items: {
           include: {
-            assetItem: {
-              include: { item: true, currentRoom: true },
-            },
+            assetItem: isExternal
+              ? { select: SAFE_LOAN_ASSET_SELECT }
+              : { include: { item: true, currentRoom: true } },
           },
         },
       },

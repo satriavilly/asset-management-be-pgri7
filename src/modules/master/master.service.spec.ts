@@ -7,6 +7,8 @@ import { MasterService } from "./master.service";
 import { CreateItemDto } from "./dto/create-item.dto";
 import { UpdateItemDto } from "./dto/update-item.dto";
 import { CreateCategoryDto } from "./dto/create-category.dto";
+import { CreateSubCategoryDto } from "./dto/create-sub-category.dto";
+import { UpdateSubCategoryDto } from "./dto/update-sub-category.dto";
 import { CreateFundingSourceDto } from "./dto/create-funding-source.dto";
 import { ProcurementItemInputDto } from "../procurements/dto/create-procurement.dto";
 
@@ -225,13 +227,69 @@ describe("MasterService CRUD & Referential Guards", () => {
   });
 
   // --- SUB-CATEGORIES ---
-  it("supports sub-category create/update and blocks delete when items exist", async () => {
+  it("supports sub-category create/update with usefulLifeYears and blocks delete when items exist", async () => {
+    const validCreate = plainToInstance(CreateSubCategoryDto, {
+      categoryId: UUID_1,
+      code: "02",
+      name: "Kursi Siswa",
+      usefulLifeYears: 5,
+    });
+    expect(await validate(validCreate)).toHaveLength(0);
+    expect(validCreate.usefulLifeYears).toBe(5);
+
+    const invalidCreate = plainToInstance(CreateSubCategoryDto, {
+      categoryId: UUID_1,
+      code: "02",
+      name: "Kursi Siswa",
+      usefulLifeYears: 0,
+    });
+    expect((await validate(invalidCreate)).some((e) => e.property === "usefulLifeYears")).toBe(true);
+
+    const clearedUpdate = plainToInstance(UpdateSubCategoryDto, {
+      usefulLifeYears: null,
+    });
+    expect(await validate(clearedUpdate)).toHaveLength(0);
+    expect(clearedUpdate.usefulLifeYears).toBeNull();
+
     prisma.category.findUnique.mockResolvedValueOnce({ id: UUID_1, code: "C" });
     prisma.subCategory.findUnique.mockResolvedValueOnce(null);
-    prisma.subCategory.create.mockResolvedValueOnce({ id: UUID_2, categoryId: UUID_1, code: "19", name: "CCTV" });
+    prisma.subCategory.create.mockResolvedValueOnce({
+      id: UUID_2,
+      categoryId: UUID_1,
+      code: "19",
+      name: "CCTV",
+      usefulLifeYears: 5,
+    });
     await expect(
-      service.createSubCategory({ categoryId: UUID_1, code: "19", name: "CCTV" }),
-    ).resolves.toMatchObject({ code: "19" });
+      service.createSubCategory({
+        categoryId: UUID_1,
+        code: "19",
+        name: "CCTV",
+        usefulLifeYears: 5,
+      }),
+    ).resolves.toMatchObject({ code: "19", usefulLifeYears: 5 });
+
+    expect(prisma.subCategory.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ usefulLifeYears: 5 }),
+      }),
+    );
+
+    prisma.subCategory.findUnique.mockResolvedValueOnce({
+      id: UUID_2,
+      categoryId: UUID_1,
+      code: "19",
+      usefulLifeYears: 5,
+    });
+    prisma.subCategory.update.mockResolvedValueOnce({
+      id: UUID_2,
+      categoryId: UUID_1,
+      code: "19",
+      usefulLifeYears: 8,
+    });
+    await expect(
+      service.updateSubCategory(UUID_2, { usefulLifeYears: 8 }),
+    ).resolves.toMatchObject({ usefulLifeYears: 8 });
 
     prisma.subCategory.findUnique.mockResolvedValueOnce({
       id: UUID_2,

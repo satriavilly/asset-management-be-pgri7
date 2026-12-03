@@ -3,6 +3,10 @@ import { PrismaService } from "@/prisma/prisma.service";
 import { AssetCondition, AssetStatus } from "@prisma/client";
 import * as ExcelJS from "exceljs";
 import { Response } from "express";
+import {
+  computeAssetLifespan,
+  formatIsoToDmy,
+} from "@/common/utils/asset-lifespan.util";
 
 @Injectable()
 export class ReportsService {
@@ -186,12 +190,12 @@ export class ReportsService {
     const worksheet = workbook.addWorksheet("Buku Induk Inventaris");
 
     // Header Metadata
-    worksheet.mergeCells("A1:K1");
+    worksheet.mergeCells("A1:M1");
     worksheet.getCell("A1").value = "BUKU INDUK INVENTARIS SARANA DAN PRASARANA";
     worksheet.getCell("A1").font = { name: "Segoe UI", size: 14, bold: true };
     worksheet.getCell("A1").alignment = { horizontal: "center" };
 
-    worksheet.mergeCells("A2:K2");
+    worksheet.mergeCells("A2:M2");
     worksheet.getCell("A2").value = "SMP PGRI 7 BANDUNG — TAHUN AJARAN 2026/2027";
     worksheet.getCell("A2").font = { name: "Segoe UI", size: 10, italic: true };
     worksheet.getCell("A2").alignment = { horizontal: "center" };
@@ -207,6 +211,8 @@ export class ReportsService {
       "Ruangan / Lokasi",
       "Sumber Dana",
       "Tahun Pengadaan",
+      "Umur Aset (Tahun)",
+      "Batas Akhir Masa Pakai",
       "Harga Perolehan (Rp)",
       "Nilai Terkini (Rp)",
       "Kondisi Fisik",
@@ -230,6 +236,11 @@ export class ReportsService {
     });
 
     assets.forEach((a, idx) => {
+      const lifespan = computeAssetLifespan(
+        a.procurement.procurementDate,
+        a.item.subCategory?.usefulLifeYears,
+      );
+
       const row = worksheet.addRow([
         idx + 1,
         a.inventoryCode,
@@ -239,6 +250,8 @@ export class ReportsService {
         a.currentRoom?.name || "Belum ditempatkan",
         a.procurement.fundingSource.name,
         new Date(a.procurement.procurementDate).getFullYear(),
+        lifespan.usefulLifeYears ?? "-",
+        formatIsoToDmy(lifespan.usefulLifeEndDate),
         Number(a.acquisitionPrice),
         Number(a.currentValue),
         a.condition,
@@ -252,9 +265,9 @@ export class ReportsService {
           left: { style: "thin", color: { argb: "CBD5E1" } },
           right: { style: "thin", color: { argb: "CBD5E1" } },
         };
-        if (colNum === 1 || colNum === 8 || colNum === 11) {
+        if (colNum === 1 || colNum === 8 || colNum === 9 || colNum === 10 || colNum === 13) {
           cell.alignment = { horizontal: "center" };
-        } else if (colNum === 9 || colNum === 10) {
+        } else if (colNum === 11 || colNum === 12) {
           cell.numFmt = "#,##0";
           cell.alignment = { horizontal: "right" };
         }

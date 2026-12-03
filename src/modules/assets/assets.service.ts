@@ -1,7 +1,18 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { PrismaService } from "@/prisma/prisma.service";
 import { UpdateValuationDto } from "./dto/update-valuation.dto";
 import { AssetCondition, AssetStatus } from "@prisma/client";
+import { withAssetLifespan } from "@/common/utils/asset-lifespan.util";
+
+const SAFE_USER_SELECT = {
+  id: true,
+  fullName: true,
+  role: true,
+} as const;
 
 @Injectable()
 export class AssetsService {
@@ -16,8 +27,8 @@ export class AssetsService {
     page?: number;
     limit?: number;
   }) {
-    const page = params.page ? Number(params.page) : 1;
-    const limit = params.limit ? Number(params.limit) : 20;
+    const page = Math.max(1, params.page ? Number(params.page) : 1);
+    const limit = Math.min(500, Math.max(1, params.limit ? Number(params.limit) : 20));
     const skip = (page - 1) * limit;
 
     const where: any = {
@@ -65,6 +76,101 @@ export class AssetsService {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+      items: items.map((asset) => withAssetLifespan(asset)),
+    };
+  }
+
+  /**
+   * Non-financial projection of AVAILABLE assets for loan request dropdowns
+   * (safe for EKSTERNAL and GURU without exposing acquisitionPrice, currentValue, or funding source).
+   */
+  async getLoanableAssets(params?: {
+    search?: string;
+    roomId?: string;
+    categoryId?: string;
+  }) {
+    const where: any = {
+      isDisposed: false,
+      status: AssetStatus.AVAILABLE,
+      condition: { not: AssetCondition.LOST },
+    };
+
+    if (params?.roomId) {
+      where.currentRoomId = params.roomId === "unassigned" ? null : params.roomId;
+    }
+    if (params?.categoryId) {
+      where.item = { subCategory: { categoryId: params.categoryId } };
+    }
+    if (params?.search) {
+      where.OR = [
+        { inventoryCode: { contains: params.search, mode: "insensitive" } },
+        { item: { name: { contains: params.search, mode: "insensitive" } } },
+        { item: { brand: { contains: params.search, mode: "insensitive" } } },
+      ];
+    }
+
+    const rows = await this.prisma.assetItem.findMany({
+      where,
+      orderBy: { inventoryCode: "asc" },
+      select: {
+        id: true,
+        inventoryCode: true,
+        condition: true,
+        status: true,
+        photoUrl: true,
+        item: {
+          select: {
+            id: true,
+            name: true,
+            brand: true,
+            modelType: true,
+            unit: true,
+            specifications: true,
+            subCategory: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                usefulLifeYears: true,
+                category: {
+                  select: {
+                    id: true,
+                    code: true,
+                    name: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        currentRoom: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            buildingName: true,
+            floor: true,
+          },
+        },
+        procurement: {
+          select: {
+            procurementDate: true,
+          },
+        },
+      },
+    });
+
+    const items = rows.map((row) => {
+      const enriched = withAssetLifespan(row);
+      const { procurement, ...safeAsset } = enriched;
+      return {
+        ...safeAsset,
+        procurementDate: procurement?.procurementDate ?? null,
+      };
+    });
+
+    return {
+      total: items.length,
       items,
     };
   }
@@ -77,18 +183,29 @@ export class AssetsService {
           include: { subCategory: { include: { category: true } } },
         },
         currentRoom: {
-          include: { picUser: true },
+          include: {
+            picUser: { select: SAFE_USER_SELECT },
+          },
         },
         procurement: {
-          include: { fundingSource: true, creator: true },
+          include: {
+            fundingSource: true,
+            creator: { select: SAFE_USER_SELECT },
+          },
         },
         mutations: {
           orderBy: { createdAt: "desc" },
-          include: { fromRoom: true, toRoom: true, proposer: true },
+          include: {
+            fromRoom: true,
+            toRoom: true,
+            proposer: { select: SAFE_USER_SELECT },
+          },
         },
         maintenances: {
           orderBy: { createdAt: "desc" },
-          include: { reporter: true },
+          include: {
+            reporter: { select: SAFE_USER_SELECT },
+          },
         },
         loanItems: {
           orderBy: { id: "desc" },
@@ -102,19 +219,43 @@ export class AssetsService {
       throw new NotFoundException("Aset tidak ditemukan");
     }
 
-    return asset;
+    return withAssetLifespan(asset);
   }
 
+  /**
+   * Public QR lookup endpoint: intentionally omits sensitive financial fields
+   * (acquisitionPrice, currentValue, procurement totalAmount/BAST/fundingSource).
+   */
   async lookupByCode(inventoryCode: string) {
     const asset = await this.prisma.assetItem.findUnique({
       where: { inventoryCode },
-      include: {
+      select: {
+        id: true,
+        inventoryCode: true,
+        serialNumber: true,
+        condition: true,
+        status: true,
+        qrCodeUrl: true,
+        photoUrl: true,
+        isDisposed: true,
+        createdAt: true,
+        updatedAt: true,
         item: {
           include: { subCategory: { include: { category: true } } },
         },
-        currentRoom: true,
+        currentRoom: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            buildingName: true,
+            floor: true,
+          },
+        },
         procurement: {
-          include: { fundingSource: true },
+          select: {
+            procurementDate: true,
+          },
         },
       },
     });
@@ -123,7 +264,7 @@ export class AssetsService {
       throw new NotFoundException(`Aset dengan kode ${inventoryCode} tidak ditemukan`);
     }
 
-    return asset;
+    return withAssetLifespan(asset);
   }
 
   async updateValuation(id: string, dto: UpdateValuationDto) {
@@ -132,20 +273,42 @@ export class AssetsService {
       throw new NotFoundException("Aset tidak ditemukan");
     }
 
+    if (asset.isDisposed) {
+      throw new BadRequestException(
+        "Nilai buku aset yang sudah dimusnahkan tidak dapat diperbarui",
+      );
+    }
+
+    if (dto.currentValue < 0) {
+      throw new BadRequestException("Nilai buku terkini tidak boleh bernilai negatif");
+    }
+
+    const acquisitionPrice = Number(asset.acquisitionPrice);
+    if (dto.currentValue > acquisitionPrice) {
+      throw new BadRequestException(
+        `Nilai buku terkini (Rp ${dto.currentValue.toLocaleString("id-ID")}) tidak boleh melebihi harga perolehan awal (Rp ${acquisitionPrice.toLocaleString("id-ID")})`,
+      );
+    }
+
     const updated = await this.prisma.assetItem.update({
       where: { id },
       data: {
         currentValue: dto.currentValue,
       },
       include: {
-        item: true,
+        item: {
+          include: { subCategory: { include: { category: true } } },
+        },
         currentRoom: true,
+        procurement: {
+          select: { procurementDate: true },
+        },
       },
     });
 
     return {
       message: "Nilai buku aset berhasil diperbarui",
-      data: updated,
+      data: withAssetLifespan(updated),
     };
   }
 
@@ -161,6 +324,8 @@ export class AssetsService {
       roomName: asset.currentRoom?.name || "Belum ditempatkan",
       fundingSource: asset.procurement.fundingSource.name,
       procurementYear: new Date(asset.procurement.procurementDate).getFullYear(),
+      usefulLifeYears: asset.usefulLifeYears,
+      usefulLifeEndDate: asset.usefulLifeEndDate,
       qrCodeUrl: asset.qrCodeUrl,
       printDimensions: {
         widthMm: 100,

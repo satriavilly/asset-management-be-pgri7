@@ -9,12 +9,26 @@ import { CreateProcurementDto } from "./dto/create-procurement.dto";
 import { AssetCondition, AssetStatus } from "@prisma/client";
 import * as QRCode from "qrcode";
 import { randomUUID } from "node:crypto";
+import {
+  extractIsoDateString,
+  getTodayWibDateString,
+} from "@/common/utils/asset-lifespan.util";
 
 @Injectable()
 export class ProcurementsService {
   constructor(private prisma: PrismaService) {}
 
   async createProcurement(dto: CreateProcurementDto, userId: string) {
+    const procDateIso = extractIsoDateString(dto.procurementDate);
+    if (!procDateIso) {
+      throw new BadRequestException("Format tanggal pengadaan tidak valid");
+    }
+    if (procDateIso > getTodayWibDateString()) {
+      throw new BadRequestException(
+        "Tanggal pengadaan tidak boleh melebihi tanggal hari ini",
+      );
+    }
+
     const existing = await this.prisma.procurement.findUnique({
       where: { procurementNo: dto.procurementNo },
     });
@@ -29,8 +43,20 @@ export class ProcurementsService {
       throw new NotFoundException("Sumber dana tidak ditemukan");
     }
 
-    const procDate = new Date(dto.procurementDate);
-    const procYear = procDate.getFullYear();
+    const isHibah = (funding.code || "").toUpperCase() === "HIBAH";
+    for (const item of dto.items) {
+      if (item.unitPrice < 0) {
+        throw new BadRequestException("Harga satuan tidak boleh bernilai negatif");
+      }
+      if (!isHibah && item.unitPrice <= 0) {
+        throw new BadRequestException(
+          "Harga satuan harus lebih dari Rp 0 (nilai Rp 0 hanya diperbolehkan untuk sumber dana HIBAH)",
+        );
+      }
+    }
+
+    const procDate = new Date(`${procDateIso}T00:00:00.000Z`);
+    const procYear = Number(procDateIso.slice(0, 4));
 
     // Execute in transaction: create procurement, procurement_items, and generate asset_items
     return this.prisma.$transaction(async (tx) => {

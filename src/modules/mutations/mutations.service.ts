@@ -28,6 +28,10 @@ export class MutationsService {
       throw new NotFoundException("Aset tidak ditemukan");
     }
 
+    if (asset.isDisposed) {
+      throw new BadRequestException("Aset yang sudah dimusnahkan tidak dapat dimutasi");
+    }
+
     const targetRoom = await this.prisma.room.findUnique({
       where: { id: dto.toRoomId },
     });

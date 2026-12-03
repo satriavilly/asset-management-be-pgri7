@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   UseGuards,
 } from "@nestjs/common";
@@ -33,20 +34,23 @@ export class DisposalsController {
   }
 
   @Get()
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK)
   @ApiOperation({ summary: "Daftar histori seluruh aset yang dimusnahkan/dihapus dari buku induk" })
   getDisposals() {
     return this.disposalsService.getDisposals();
   }
 
   @Get(":id")
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK)
   @ApiOperation({ summary: "Detail Berita Acara Pemusnahan Aset & identitas para saksi" })
-  getDisposalById(@Param("id") id: string) {
+  getDisposalById(@Param("id", ParseUUIDPipe) id: string) {
     return this.disposalsService.getDisposalById(id);
   }
 
   @Get(":id/bast")
+  @Roles(UserRole.ADMIN, UserRole.SARPRAS, UserRole.KEPSEK)
   @ApiOperation({ summary: "Ambil data siap cetak Berita Acara Penghapusan / Pemusnahan Aset (BAST)" })
-  getDisposalBast(@Param("id") id: string) {
+  getDisposalBast(@Param("id", ParseUUIDPipe) id: string) {
     return this.disposalsService.getDisposalBast(id);
   }
 }
